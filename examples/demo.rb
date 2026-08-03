@@ -21,7 +21,8 @@ puts "== Chord identification =="
   %w[A C E G],
   %w[D F A C],
   %w[G B D F],
-  %w[F A C]
+  %w[F A C],
+  %w[E G C]
 ].each do |notes|
   chord = Tonewright.identify(notes, key: key)
   puts "  #{notes.join(" ")} -> #{chord.name(key)}"
@@ -87,3 +88,18 @@ pop.write_musicxml("output/pop.musicxml", title: "Pop progression in C")
 pop.write_midi("output/pop.mid", tempo: 120)
 puts "  Wrote output/pop.musicxml"
 puts "  Wrote output/pop.mid"
+puts
+
+# 6. Slash chords and inversions
+puts "== Slash chords and inversions =="
+slash = Tonewright::Progression.new(
+  key,
+  %w[C/E F G/B].map { |name| Tonewright::Chord.from_name(name) }
+)
+puts "  #{slash.chords.map { |chord| chord.name(key) }.join(" ")}"
+puts "  #{slash.roman_numerals.join(" ")}"
+puts "  #{slash.chords.first.voicing.map(&:midi).inspect}"
+slash.write_musicxml("output/slash.musicxml", title: "Slash chords in C")
+slash.write_midi("output/slash.mid", tempo: 100)
+puts "  Wrote output/slash.musicxml"
+puts "  Wrote output/slash.mid"

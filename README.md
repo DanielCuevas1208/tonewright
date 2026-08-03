@@ -5,11 +5,13 @@ and file export.
 
 It turns note sets into chord names and connects chord roots to a key.
 It also suggests voice leading and detects sustained key changes.
+It supports slash chords and inversions with a bass note.
 
 ## Value
 
 Use Tonewright when a small music tool needs readable harmony labels and portable notation files.
-The first release covers common triads, seventh chords, suspended chords, and sixth chords.
+The current release covers common triads, seventh chords, suspended chords, and sixth chords.
+It also covers inversions and slash chords with a bass note.
 
 The public API keeps analysis deterministic.
 The CLI provides a quick path from chord names to analysis and files.
@@ -22,7 +24,7 @@ Each component has one responsibility.
 | --- | --- |
 | `Pitch` | Parse MIDI pitches and note names. |
 | `Key` | Represent major or minor scales and spell notes. |
-| `Chord` | Store a root, quality, intervals, and pitch classes. |
+| `Chord` | Store a root, quality, intervals, pitch classes, and bass note. |
 | `ChordIdentifier` | Match note sets against known chord qualities. |
 | `RomanAnalyzer` | Label scale degrees, secondary dominants, borrowed chords, and modulations. |
 | `ProgressionNamer` | Match common root-degree patterns. |
@@ -82,6 +84,31 @@ I - V - vi - IV
 I V vi IV (pop progression)
 ```
 
+## Slash chords and inversions
+
+Tonewright reads a bass note after a slash in a chord name.
+The bass note sits at the bottom of the voicing.
+The root still drives roman numeral analysis.
+
+```ruby
+key = Tonewright::Key.parse("C")
+chord = Tonewright::Chord.from_name("C/E")
+puts chord.name(key)          # C/E
+puts chord.voicing.map(&:midi) # [64, 67, 72]
+
+progression = Tonewright::Progression.new(key, %w[C/E F G/B]
+  .map { |name| Tonewright::Chord.from_name(name) })
+puts progression.roman_numerals.join(" ")  # I IV V
+```
+
+Sample output:
+
+```text
+C/E
+[64, 67, 72]
+I IV V
+```
+
 ## CLI
 
 Identify a chord:
@@ -139,12 +166,14 @@ voice leading, MusicXML, and MIDI bytes.
 
 Chord identification uses predefined interval templates.
 Ambiguous note sets use the first supplied note, then the key, as tie-breakers.
+The first supplied note also becomes the bass note.
 
 Roman numeral modulation uses a heuristic.
 It needs three or more consecutive chords that support a target key.
 
-MusicXML writes one piano part with root-position block chords.
+MusicXML writes one piano part with block chords in the key's spelling.
 MIDI writes one piano track with the same voicings.
+A non-chord bass note adds one extra note to the voicing.
 
 Durations use one to four quarter-note beats per chord.
 Pass them with `Progression.new` when chords need different lengths.
@@ -152,9 +181,13 @@ The library does not render audio or parse arbitrary chord extensions.
 
 ## Roadmap
 
+Released in 0.2.0:
+
+- Add inversions and slash chords with a bass note.
+
 Later independent releases may add the following items:
 
-- Add inversions, slash chords, and richer chord extensions.
+- Add richer chord extensions.
 - Add explicit scale detection beyond the `Key` model.
 - Add configurable voicings and multi-part export.
 - Add more progression patterns and user-defined pattern tables.

@@ -26,7 +26,7 @@ module Tonewright
         Chord::QUALITIES.each do |quality, meta|
           next unless meta[:intervals] == intervals
 
-          chord = Chord.new(root_pc: root, quality: quality, pcs: pcs)
+          chord = Chord.new(root_pc: root, quality: quality, pcs: pcs, bass_pc: root_hint)
           candidates << {
             chord: chord,
             score: score_for(chord, root_hint, key: key)

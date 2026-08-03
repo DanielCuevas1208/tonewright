@@ -36,6 +36,15 @@ RSpec.describe Tonewright::MidiExporter do
     expect(note_offs).to eq(pop.chords.sum(&:size))
   end
 
+  it "voices an inverted chord with its bass note" do
+    key = Tonewright::Key.parse("C")
+    progression = Tonewright::Progression.new(key, [Tonewright::Chord.from_name("C/E")])
+    binary = described_class.new(progression).to_binary
+
+    expect(binary.bytes.count(0x90)).to eq(3)
+    expect(binary.bytes).to include(64, 67, 72)
+  end
+
   it "honours the tempo" do
     binary = described_class.new(pop, tempo: 60).to_binary
     index = binary.index("\xFF\x51\x03".b)
