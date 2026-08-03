@@ -43,6 +43,15 @@ RSpec.describe Tonewright::Progression do
     expect(leadings.size).to eq(3)
   end
 
+  it "analyzes inversions by their root" do
+    key = Tonewright::Key.parse("C")
+    chords = %w[C/E F G/B].map { |name| Tonewright::Chord.from_name(name) }
+    progression = described_class.new(key, chords)
+
+    expect(progression.roman_numerals).to eq(%w[I IV V])
+    expect(progression.chords.map(&:name)).to eq(%w[C/E F G/B])
+  end
+
   describe "export helpers" do
     let(:tmpdir) { Dir.mktmpdir("tonewright") }
 

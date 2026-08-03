@@ -48,4 +48,16 @@ RSpec.describe Tonewright::ChordIdentifier do
     expect(identifier.identify([0, 4, 7]).name).to eq("C")
     expect(identifier.identify([60, 64, 67]).name).to eq("C")
   end
+
+  it "keeps the first supplied note as the bass" do
+    identifier = described_class.new(key: Tonewright::Key.parse("C"))
+    expect(identifier.identify(%w[E G C]).name).to eq("C/E")
+    expect(identifier.identify(%w[B D G]).name).to eq("G/B")
+  end
+
+  it "identifies an inversion from a raised note order" do
+    identifier = described_class.new(key: Tonewright::Key.parse("C"))
+    expect(identifier.identify(%w[C E G]).bass_pc).to eq(0)
+    expect(identifier.identify(%w[E G C]).bass_pc).to eq(4)
+  end
 end

@@ -40,4 +40,11 @@ RSpec.describe Tonewright::CLI do
       expect(output).to include("progression.musicxml", "progression.mid")
     end
   end
+
+  it "analyzes a progression with slash chords" do
+    status, output = run_cli("analyze", "--key", "C", "C/E F G/B")
+
+    expect(status).to eq(0)
+    expect(output).to include("C/E\tI", "F\tIV", "G/B\tV")
+  end
 end

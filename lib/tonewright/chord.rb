@@ -43,9 +43,9 @@ module Tonewright
     # Diatonic triad quality for each degree of a natural-minor key.
     MINOR_TRIADS = %i[minor diminished major minor minor major major].freeze
 
-    attr_reader :root_pc, :quality, :pcs
+    attr_reader :root_pc, :quality, :pcs, :bass_pc
 
-    def initialize(root_pc:, quality:, pcs: nil)
+    def initialize(root_pc:, quality:, pcs: nil, bass_pc: nil)
       @root_pc = root_pc % 12
       @quality = quality.to_sym
       raise ArgumentError, "unknown quality #{quality.inspect}" unless QUALITIES.key?(@quality)
@@ -53,6 +53,7 @@ module Tonewright
       @intervals = QUALITIES[@quality][:intervals].freeze
       source_pcs = pcs || @intervals.map { |interval| (@root_pc + interval) % 12 }
       @pcs = source_pcs.map { |pc| pc % 12 }.uniq.sort.freeze
+      @bass_pc = (bass_pc || @root_pc) % 12
     end
 
     # Interval template of the quality, root interval first.
@@ -81,37 +82,59 @@ module Tonewright
       key.scale_pc?(@root_pc)
     end
 
-    # Chord name, for example "Cmaj7" or "Amin". Spelling follows the key.
+    # True when the bass is a different pitch class from the root.
+    def inverted?
+      @bass_pc != @root_pc
+    end
+
+    # Chord name, for example "Cmaj7", "Amin", or "C/E" for a slash chord.
+    # Spelling follows the key.
     def name(key = Key.major(@root_pc))
       spelling = key.root_spelling(@root_pc)
       accidental = Pitch.accidental_string(spelling[:alter])
-      "#{Pitch::LETTERS[spelling[:letter]]}#{accidental}#{QUALITIES[@quality][:suffix]}"
+      root_name = "#{Pitch::LETTERS[spelling[:letter]]}#{accidental}#{QUALITIES[@quality][:suffix]}"
+      return root_name if @bass_pc == @root_pc
+
+      bass_spelling = key.root_spelling(@bass_pc)
+      bass_accidental = Pitch.accidental_string(bass_spelling[:alter])
+      "#{root_name}/#{Pitch::LETTERS[bass_spelling[:letter]]}#{bass_accidental}"
     end
 
-    # Root-position voicing starting at the given octave. Returns an array
-    # of Pitch objects stacked in ascending order.
-    def voicing(octave: 4)
-      pitches = [Pitch.new(root_midi(octave))]
-      @intervals.each_with_index do |interval, i|
-        next if i.zero?
-
-        target_pc = (@root_pc + interval) % 12
-        step = (target_pc - pitches.last.pc) % 12
+    # Voicing starting at the given octave. The bass pitch class sits at the
+    # bottom, then the remaining chord tones stack above it in ascending
+    # order. Returns an array of Pitch objects.
+    def voicing(octave: 4, bass: nil)
+      bass_pc = (bass || @bass_pc) % 12
+      order = voicing_pcs(bass_pc)
+      pitches = [Pitch.new(bass_midi(octave, bass_pc))]
+      order.drop(1).each do |pc|
+        step = (pc - pitches.last.pc) % 12
         pitches << Pitch.new(pitches.last.midi + step)
       end
       pitches
     end
 
-    # Spell the chord tones for a key: letter and alteration per chord tone.
-    # The root letter anchors the third, fifth, and seventh above it.
-    # Alterations are measured from each letter's natural pitch, so a chord
-    # on B-flat in a flat key spells its tones with flats.
+    # Pitch classes in voicing order: the bass first, then the chord tones
+    # above it in ascending order. A bass outside the chord tones joins first.
+    def voicing_pcs(bass_pc = @bass_pc)
+      tones = @pcs.dup
+      tones << bass_pc unless tones.include?(bass_pc)
+      tones.sort_by { |pc| (pc - bass_pc) % 12 }
+    end
+
+    # Spell the chord tones for a key in voicing order. Chord tones keep the
+    # root-letter anchor, so a chord on B-flat in a flat key spells its tones
+    # with flats. A bass outside the chord tones gets the key's own spelling.
     def note_spellings(key)
       root_letter = key.root_spelling(@root_pc)[:letter]
-      @intervals.map do |interval|
-        letter = (root_letter + letter_offset(interval)) % 7
-        tone_pc = (@root_pc + interval) % 12
-        key.alteration(letter, tone_pc)
+      voicing_pcs.map do |pc|
+        if @pcs.include?(pc)
+          interval = (pc - @root_pc) % 12
+          letter = (root_letter + letter_offset(interval)) % 7
+          key.alteration(letter, pc)
+        else
+          key.root_spelling(pc)
+        end
       end
     end
 
@@ -120,10 +143,17 @@ module Tonewright
       (12 * (octave + 1)) + @root_pc
     end
 
-    # Build a chord from a name such as "C", "F#m7", or "Bbmaj7".
+    # MIDI number of the bass pitch class in the given octave.
+    def bass_midi(octave = 4, bass_pc = @bass_pc)
+      (12 * (octave + 1)) + (bass_pc % 12)
+    end
+
+    # Build a chord from a name such as "C", "F#m7", "Bbmaj7", or "C/E".
+    # An optional bass note after "/" marks an inversion or slash chord.
     # Quality and root letter come from the name itself.
     def self.from_name(name)
-      match = /\A([A-Ga-g])([#\u266Fb\u266D]*)([^\s]*)\z/.match(name.strip)
+      base, bass = name.strip.split("/", 2)
+      match = /\A([A-Ga-g])([#\u266Fb\u266D]*)([^\s]*)\z/.match(base)
       raise ParseError, "cannot parse chord name #{name.inspect}" unless match
 
       letter = Pitch::LETTERS.index(match[1].upcase)
@@ -131,7 +161,8 @@ module Tonewright
         ["#", "\u266F"].include?(symbol) ? 1 : -1
       end
       root_pc = (Pitch::NATURAL_PC[letter] + alter) % 12
-      new(root_pc: root_pc, quality: quality_from_suffix(match[3]))
+      bass_pc = bass && note_pc_from_name(bass)
+      new(root_pc: root_pc, quality: quality_from_suffix(match[3]), bass_pc: bass_pc)
     end
 
     # Quality from a chord suffix such as "maj7", "m7", or "dim".
@@ -156,12 +187,13 @@ module Tonewright
     end
 
     def ==(other)
-      other.is_a?(Chord) && other.root_pc == @root_pc && other.quality == @quality
+      other.is_a?(Chord) && other.root_pc == @root_pc &&
+        other.quality == @quality && other.bass_pc == @bass_pc
     end
     alias eql? ==
 
     def hash
-      [self.class, @root_pc, @quality].hash
+      [self.class, @root_pc, @quality, @bass_pc].hash
     end
 
     def inspect
@@ -169,6 +201,19 @@ module Tonewright
     end
 
     private
+
+    # Pitch class of a note name such as "E", "Eb", or "F#" used as a bass.
+    def self.note_pc_from_name(name)
+      match = /\A([A-Ga-g])([#\u266Fb\u266D]*)\z/.match(name.strip)
+      raise ParseError, "cannot parse bass note #{name.inspect}" unless match
+
+      letter = Pitch::LETTERS.index(match[1].upcase)
+      alter = match[2].to_s.chars.sum do |symbol|
+        ["#", "\u266F"].include?(symbol) ? 1 : -1
+      end
+      (Pitch::NATURAL_PC[letter] + alter) % 12
+    end
+    private_class_method :note_pc_from_name
 
     def letter_offset(interval)
       return 6 if @quality == :diminished7 && interval == 9

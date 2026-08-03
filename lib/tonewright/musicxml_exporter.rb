@@ -97,7 +97,17 @@ module Tonewright
       xml << "          <root-alter>#{spelling[:alter]}</root-alter>\n" if spelling[:alter] != 0
       xml << "        </root>\n"
       xml << "        <kind>#{Chord::QUALITIES[chord.quality][:xml_kind]}</kind>\n"
+      xml << bass_harmony(chord) if chord.inverted?
       xml << "      </harmony>\n"
+      xml
+    end
+
+    def bass_harmony(chord)
+      spelling = @progression.key.root_spelling(chord.bass_pc)
+      xml = +"        <bass>\n"
+      xml << "          <bass-step>#{Pitch::LETTERS[spelling[:letter]]}</bass-step>\n"
+      xml << "          <bass-alter>#{spelling[:alter]}</bass-alter>\n" if spelling[:alter] != 0
+      xml << "        </bass>\n"
       xml
     end
 

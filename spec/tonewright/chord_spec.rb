@@ -26,6 +26,31 @@ RSpec.describe Tonewright::Chord do
     it "raises on an unknown suffix" do
       expect { described_class.from_name("C9") }.to raise_error(Tonewright::ParseError)
     end
+
+    it "parses slash chords and inversions" do
+      chord = described_class.from_name("C/E")
+      expect(chord.root_pc).to eq(0)
+      expect(chord.bass_pc).to eq(4)
+      expect(chord).to be_inverted
+
+      chord = described_class.from_name("G7/B")
+      expect(chord.root_pc).to eq(7)
+      expect(chord.bass_pc).to eq(11)
+
+      chord = described_class.from_name("Bbmaj7/F")
+      expect(chord.root_pc).to eq(10)
+      expect(chord.bass_pc).to eq(5)
+    end
+
+    it "defaults the bass to the root" do
+      chord = described_class.from_name("F#m")
+      expect(chord.bass_pc).to eq(chord.root_pc)
+      expect(chord).not_to be_inverted
+    end
+
+    it "raises on a malformed bass note" do
+      expect { described_class.from_name("C/H") }.to raise_error(Tonewright::ParseError)
+    end
   end
 
   describe "#pcs" do
@@ -43,6 +68,21 @@ RSpec.describe Tonewright::Chord do
       expect(described_class.new(root_pc: 9, quality: :minor).name(key)).to eq("Am")
       expect(described_class.new(root_pc: 10, quality: :major).name(key)).to eq("Bb")
     end
+
+    it "names a slash chord with its bass note" do
+      key = Tonewright::Key.parse("C")
+      chord = described_class.new(root_pc: 0, quality: :major, bass_pc: 4)
+      expect(chord.name(key)).to eq("C/E")
+
+      chord = described_class.new(root_pc: 10, quality: :major7, bass_pc: 5)
+      expect(chord.name(key)).to eq("Bbmaj7/F")
+    end
+
+    it "keeps the root name when the bass equals the root" do
+      key = Tonewright::Key.parse("C")
+      chord = described_class.new(root_pc: 0, quality: :major)
+      expect(chord.name(key)).to eq("C")
+    end
   end
 
   describe "#voicing" do
@@ -56,6 +96,21 @@ RSpec.describe Tonewright::Chord do
       chord = described_class.new(root_pc: 7, quality: :dominant7)
       expect(chord.voicing(octave: 4).map(&:midi)).to eq([67, 71, 74, 77])
     end
+
+    it "places the bass at the bottom for an inversion" do
+      chord = described_class.new(root_pc: 0, quality: :major, bass_pc: 4)
+      expect(chord.voicing(octave: 4).map(&:midi)).to eq([64, 67, 72])
+    end
+
+    it "stacks the chord tones above a non-chord bass" do
+      chord = described_class.new(root_pc: 0, quality: :major, bass_pc: 5)
+      expect(chord.voicing(octave: 4).map(&:midi)).to eq([65, 67, 72, 76])
+    end
+
+    it "voices a seventh chord from its bass" do
+      chord = described_class.new(root_pc: 7, quality: :dominant7, bass_pc: 11)
+      expect(chord.voicing(octave: 4).map(&:midi)).to eq([71, 74, 77, 79])
+    end
   end
 
   describe "#note_spellings" do
@@ -67,6 +122,21 @@ RSpec.describe Tonewright::Chord do
       expect(letters).to eq(%w[A C E])
       expect(alters).to eq([0, 1, 0])
     end
+
+    it "spells an inversion in voicing order" do
+      key = Tonewright::Key.parse("C")
+      spellings = described_class.new(root_pc: 0, quality: :major, bass_pc: 4)
+                                 .note_spellings(key)
+      letters = spellings.map { |sp| Tonewright::Pitch::LETTERS[sp[:letter]].to_s }
+      expect(letters).to eq(%w[E G C])
+    end
+
+    it "spells a non-chord bass from the key" do
+      key = Tonewright::Key.parse("F")
+      chord = described_class.new(root_pc: 0, quality: :major, bass_pc: 5)
+      letters = chord.note_spellings(key).map { |sp| Tonewright::Pitch::LETTERS[sp[:letter]].to_s }
+      expect(letters).to eq(%w[F G C E])
+    end
   end
 
   describe "#diatonic_in?" do
@@ -74,6 +144,18 @@ RSpec.describe Tonewright::Chord do
       key = Tonewright::Key.parse("C")
       expect(described_class.new(root_pc: 9, quality: :minor).diatonic_in?(key)).to be(true)
       expect(described_class.new(root_pc: 2, quality: :major).diatonic_in?(key)).to be(false)
+    end
+  end
+
+  describe "#==" do
+    it "compares the root, quality, and bass" do
+      root = described_class.new(root_pc: 0, quality: :major)
+      same = described_class.new(root_pc: 0, quality: :major)
+      inverted = described_class.new(root_pc: 0, quality: :major, bass_pc: 4)
+
+      expect(root).to eq(same)
+      expect(root).not_to eq(inverted)
+      expect([root, inverted].uniq.size).to eq(2)
     end
   end
 end

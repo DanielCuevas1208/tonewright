@@ -41,6 +41,28 @@ RSpec.describe Tonewright::MusicXMLExporter do
     expect(document).to include("<kind>major</kind>")
   end
 
+  it "writes a bass element for an inverted chord" do
+    key = Tonewright::Key.parse("C")
+    progression = Tonewright::Progression.new(key, [Tonewright::Chord.from_name("C/E")])
+    document = xml(progression)
+
+    expect(document).to include("<bass-step>E</bass-step>")
+    expect(document).to include("<bass>")
+  end
+
+  it "omits the bass element for a root-position chord" do
+    document = xml(pop)
+    expect(document).not_to include("<bass>")
+  end
+
+  it "writes the voiced notes of an inversion" do
+    key = Tonewright::Key.parse("C")
+    progression = Tonewright::Progression.new(key, [Tonewright::Chord.from_name("C/E")])
+    document = xml(progression)
+
+    expect(document).to include("<step>E</step>", "<step>G</step>", "<step>C</step>")
+  end
+
   it "writes the flat spelling for a chord in a flat key" do
     progression = Tonewright::Progression.from_note_sets("F", [
                                                            %w[F A C], %w[Bb D F]
