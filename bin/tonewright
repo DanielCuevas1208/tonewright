@@ -1,0 +1,148 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "optparse"
+require_relative "../lib/tonewright"
+
+# Command-line interface for Tonewright.
+#
+# Commands:
+#   identify NOTES            Name a chord from its notes.
+#   analyze "C G Am F"        Analyze a progression in a key.
+#   voices "C G Am F"         Show voice leading between chords.
+#   export "C G Am F"         Write MusicXML and MIDI files.
+module Tonewright
+  # Command-line interface for Tonewright commands.
+  class CLI
+    def self.run(argv)
+      new(argv).run
+    end
+
+    def initialize(argv)
+      @argv = argv.dup
+      @options = { key: "C", output: nil, tempo: 120 }
+    end
+
+    def run
+      command = @argv.shift
+      raise ArgumentError, "no command given" if command.nil?
+
+      parse_options!
+      case command
+      when "identify" then identify
+      when "analyze" then analyze
+      when "version", "--version", "-v" then version
+      when "voices" then voices
+      when "export" then export
+      when "help", "--help", "-h" then help
+      else
+        warn "unknown command #{command.inspect}"
+        help
+        1
+      end
+    rescue OptionParser::ParseError, ArgumentError, ParseError => e
+      warn "error: #{e.message}"
+      1
+    end
+
+    private
+
+    def parse_options!
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: tonewright COMMAND [options]"
+        opts.on("-k", "--key KEY", "key for analysis (default C)") do |value|
+          @options[:key] = value
+        end
+        opts.on("-o", "--output DIR", "output directory for export") { |v| @options[:output] = v }
+        opts.on("-t", "--tempo BPM", Integer, "tempo for MIDI export (default 120)") do |value|
+          @options[:tempo] = value
+        end
+      end
+      parser.parse!(@argv)
+    end
+
+    def identify
+      notes = @argv.join(" ")
+      key = Key.parse(@options[:key])
+      chord = ChordIdentifier.new(key: key).identify!(notes)
+      puts chord.name(key)
+      0
+    end
+
+    def analyze
+      progression = parse_progression
+      result = progression.roman_analysis
+      result.entries.each do |entry|
+        modulation = if entry.modulation
+                       " (modulate: #{entry.modulation.from} -> #{entry.modulation.to})"
+                     else
+                       ""
+                     end
+        note = entry.description ? "  // #{entry.description}" : ""
+        puts "#{entry.chord.name(entry.key)}\t#{entry.numeral}#{modulation}#{note}"
+      end
+      naming = progression.name
+      puts
+      puts "Result: #{result}" if naming.nil?
+      puts "Pattern: #{naming}" unless naming.nil?
+      0
+    end
+
+    def voices
+      progression = parse_progression
+      progression.voice_leading.each do |leading|
+        from = leading.from_chord.name(progression.key)
+        to = leading.to_chord.name(progression.key)
+        puts "#{from} -> #{to}: #{leading}"
+      end
+      0
+    end
+
+    def export
+      progression = parse_progression
+      directory = @options[:output] || "output"
+      FileUtils.mkdir_p(directory)
+      xml_path = File.join(directory, "progression.musicxml")
+      midi_path = File.join(directory, "progression.mid")
+      progression.write_musicxml(xml_path, title: "Tonewright progression")
+      progression.write_midi(midi_path, tempo: @options[:tempo])
+      puts "Wrote #{xml_path}"
+      puts "Wrote #{midi_path}"
+      0
+    end
+
+    def version
+      puts Tonewright::VERSION
+      0
+    end
+
+    def parse_progression
+      names = @argv.join(" ").strip
+      raise ArgumentError, "no progression given" if names.empty?
+
+      chords = names.split(/\s+/).map { |token| Chord.from_name(token) }
+      Progression.new(Key.parse(@options[:key]), chords)
+    end
+
+    def help
+      puts <<~TEXT
+        Tonewright #{Tonewright::VERSION} - analyze chords and progressions.
+
+        Usage:
+          tonewright identify "C E G"            Name a chord from its notes.
+          tonewright analyze "C G Am F"          Analyze a progression.
+          tonewright voices "C G Am F"           Show voice leading.
+          tonewright export "C G Am F"           Write MusicXML and MIDI files.
+          tonewright version                    Print the library version.
+        Options:
+          -k, --key KEY       Key for analysis (default C).
+          -o, --output DIR    Output directory for export (default output).
+          -t, --tempo BPM     Tempo for MIDI export (default 120).
+      TEXT
+      0
+    end
+  end
+end
+
+exit Tonewright::CLI.run(ARGV) if $PROGRAM_NAME == __FILE__

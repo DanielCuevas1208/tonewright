@@ -1,0 +1,26 @@
+/.bundle/
+/.ruby-lsp/
+/coverage/
+/doc/
+/pkg/
+/tmp/
+/vendor/bundle/
+
+# Dependency directories
+*.gem
+
+# Generated demo and export output
+/output/
+*.mid
+*.musicxml
+
+# Editor and OS files
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Local environment
+.env
+.env.*

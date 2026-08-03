@@ -1,0 +1,34 @@
+# Known progressions used by the fixture spec.
+# Each entry lists a key, the chord names, and the expected roman numerals.
+- name: pop
+  key: C
+  chords: [C, G, Am, F]
+  analysis: [I, V, vi, IV]
+- name: 50s
+  key: G
+  chords: [G, Em, C, D]
+  analysis: [I, vi, IV, V]
+- name: jazz turnaround
+  key: C
+  chords: [Dm7, G7, Cmaj7]
+  analysis: [ii7, V7, Imaj7]
+- name: pachelbel
+  key: D
+  chords: [D, A, Bm, F#m, G, D, G, A]
+  analysis: [I, V, vi, iii, IV, I, IV, V]
+- name: secondary dominant
+  key: C
+  chords: [C, A7, Dm, G7, C]
+  analysis: [I, V7/ii, ii, V7, I]
+- name: modulation
+  key: C
+  chords: [C, G, D7, G, D7, G]
+  analysis: [I, V, V7, I, V7, I]
+- name: borrowed
+  key: C
+  chords: [C, Bb, F, C]
+  analysis: [I, bVII, IV, I]
+- name: natural minor
+  key: Am
+  chords: [Am, Dm, G, F]
+  analysis: [i, iv, VII, VI]

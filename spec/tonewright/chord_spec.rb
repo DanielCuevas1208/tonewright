@@ -1,0 +1,79 @@
+# frozen_string_literal: true
+
+RSpec.describe Tonewright::Chord do
+  describe ".from_name" do
+    it "parses triad names" do
+      expect(described_class.from_name("C").quality).to eq(:major)
+      expect(described_class.from_name("F#m").quality).to eq(:minor)
+      expect(described_class.from_name("Bdim").quality).to eq(:diminished)
+      expect(described_class.from_name("Caug").quality).to eq(:augmented)
+    end
+
+    it "parses seventh and extended names" do
+      expect(described_class.from_name("G7").quality).to eq(:dominant7)
+      expect(described_class.from_name("Cmaj7").quality).to eq(:major7)
+      expect(described_class.from_name("Dm7").quality).to eq(:minor7)
+      expect(described_class.from_name("Bm7b5").quality).to eq(:half_diminished7)
+      expect(described_class.from_name("Cdim7").quality).to eq(:diminished7)
+      expect(described_class.from_name("Csus4").quality).to eq(:sus4)
+    end
+
+    it "reads the root pitch class" do
+      expect(described_class.from_name("Bb").root_pc).to eq(10)
+      expect(described_class.from_name("C#").root_pc).to eq(1)
+    end
+
+    it "raises on an unknown suffix" do
+      expect { described_class.from_name("C9") }.to raise_error(Tonewright::ParseError)
+    end
+  end
+
+  describe "#pcs" do
+    it "derives the pitch classes from the quality" do
+      expect(described_class.new(root_pc: 0, quality: :major).pcs).to eq([0, 4, 7])
+      expect(described_class.new(root_pc: 9, quality: :minor).pcs).to eq([0, 4, 9])
+      expect(described_class.new(root_pc: 7, quality: :dominant7).pcs).to eq([2, 5, 7, 11])
+    end
+  end
+
+  describe "#name" do
+    it "names a chord with its quality suffix" do
+      key = Tonewright::Key.parse("C")
+      expect(described_class.new(root_pc: 0, quality: :major7).name(key)).to eq("Cmaj7")
+      expect(described_class.new(root_pc: 9, quality: :minor).name(key)).to eq("Am")
+      expect(described_class.new(root_pc: 10, quality: :major).name(key)).to eq("Bb")
+    end
+  end
+
+  describe "#voicing" do
+    it "stacks the chord tones in close position" do
+      chord = described_class.new(root_pc: 0, quality: :major)
+      midis = chord.voicing(octave: 4).map(&:midi)
+      expect(midis).to eq([60, 64, 67])
+    end
+
+    it "includes the seventh when present" do
+      chord = described_class.new(root_pc: 7, quality: :dominant7)
+      expect(chord.voicing(octave: 4).map(&:midi)).to eq([67, 71, 74, 77])
+    end
+  end
+
+  describe "#note_spellings" do
+    it "spells chord tones above the root letter" do
+      key = Tonewright::Key.parse("C")
+      spellings = described_class.new(root_pc: 9, quality: :major).note_spellings(key)
+      letters = spellings.map { |sp| Tonewright::Pitch::LETTERS[sp[:letter]].to_s }
+      alters = spellings.map { |sp| sp[:alter] }
+      expect(letters).to eq(%w[A C E])
+      expect(alters).to eq([0, 1, 0])
+    end
+  end
+
+  describe "#diatonic_in?" do
+    it "is true when every tone is in the scale" do
+      key = Tonewright::Key.parse("C")
+      expect(described_class.new(root_pc: 9, quality: :minor).diatonic_in?(key)).to be(true)
+      expect(described_class.new(root_pc: 2, quality: :major).diatonic_in?(key)).to be(false)
+    end
+  end
+end
